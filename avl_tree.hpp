@@ -1,6 +1,4 @@
-
 #pragma once
-
 #include <iostream>
 #include "UnqPtr.h"
 #include <algorithm>
@@ -27,7 +25,6 @@ private:
 
     UnqPtr<Node> root;
     size_t tree_size = 0;
-
     int getHeight(const UnqPtr<Node>& node) const {
         if (!node.get()) return 0;
         return node->height;
@@ -44,7 +41,6 @@ private:
         if (!node) return 0;
         return getHeight(node->right) - getHeight(node->left);
     }
-
     void rotateLeft(UnqPtr<Node>& node) {
         UnqPtr<Node> newRoot = std::move(node->right);
         node->right = std::move(newRoot->left);
@@ -53,7 +49,6 @@ private:
         updateHeight(newRoot.get());
         node = std::move(newRoot);
     }
-
     void rotateRight(UnqPtr<Node>& node) {
         UnqPtr<Node> newRoot = std::move(node->left);
         node->left = std::move(newRoot->right);
@@ -67,7 +62,6 @@ private:
         if (!node.get()) return;
         updateHeight(node.get());
         int bal = getBalance(node.get());
-
         if (bal > 1) {
             if (getBalance(node->right.get()) < 0) {
                 rotateRight(node->right);
@@ -80,7 +74,6 @@ private:
             rotateRight(node);
         }
     }
-
     bool insert_node(UnqPtr<Node>& node, const T& value) {
         if (!node.get()) {
             node = UnqPtr<Node>(new Node(value));
@@ -97,7 +90,6 @@ private:
         } else {
             return false;
         }
-
         if (added) {
             balance(node);
         }
@@ -105,34 +97,24 @@ private:
         return added;
     }
 
-    void print_in_order(Node* node) const {
-        if (!node) return;
-        print_in_order(node->left.get());
-        std::cout << node->value << " ";
-        print_in_order(node->right.get());
-    }
-
-    bool contains_node(Node* node, const T& value) const {
-        if (!node) return false;
-        if (value == node->value) return true;
-
+    const T* find_node(const Node* node, const T& value) const {
+        if (!node) return nullptr;
+        if (value == node->value) return &node->value;
         if (value < node->value)
-            return contains_node(node->left.get(), value);
+            return find_node(node->left.get(), value);
 
-        return contains_node(node->right.get(), value);
+        return find_node(node->right.get(), value);
     }
 
     bool erase_node(UnqPtr<Node>& node, const T& value) {
         if (!node.get()) return false;
         bool removed = false;
-
         if (value > node->value) {
             removed = erase_node(node->right, value);
         } else if (value < node->value) {
             removed = erase_node(node->left, value);
         } else {
             removed = true;
-
             if (!node->left.get()) {
                 UnqPtr<Node> child = std::move(node->right);
                 node = std::move(child);
@@ -145,7 +127,6 @@ private:
                 while (minNode->left.get()) {
                     minNode = minNode->left.get();
                 }
-
                 T minValue = minNode->value;
                 node->value = minValue;
                 erase_node(node->right, minValue);
@@ -158,7 +139,6 @@ private:
 
         return removed;
     }
-
     template <typename Func>
     void for_each_node(Node* node, Func& action) const {
         if (!node) return;
@@ -181,7 +161,6 @@ public:
     int height() const {
         return getHeight(root);
     }
-
     bool insert(const T& value) {
         return insert_node(root, value);
     }
@@ -191,8 +170,12 @@ public:
         std::cout << std::endl;
     }
 
+    const T* find(const T& value) const {
+        return find_node(root.get(), value);
+    }
+
     bool contains(const T& value) const {
-        return contains_node(root.get(), value);
+        return find(value) != nullptr;
     }
 
     bool erase(const T& value) {
@@ -200,7 +183,6 @@ public:
         --tree_size;
         return true;
     }
-
     template <typename Func>
     void for_each(Func action) const {
         for_each_node(root.get(), action);
@@ -220,7 +202,6 @@ public:
     template <typename Predicate>
     Avl_tree where(Predicate predicate) const {
         Avl_tree result;
-
         for_each([&result, &predicate](const T& val) {
             if (predicate(val)) {
                 result.insert(val);

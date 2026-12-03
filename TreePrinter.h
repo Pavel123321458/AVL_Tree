@@ -1,5 +1,4 @@
 #pragma once
-
 #include <iostream>
 #include <string>
 
@@ -12,33 +11,75 @@ template <typename T>
 struct TreePrinter {
 private:
     using Node = typename Avl_tree<T>::Node;
+    static void printNode(
+        const Node* node,
+        std::ostream& out,
+        std::string prefix,
+        bool last)
+    {
+        if (node == nullptr) {
+            return;
+        }
 
-    static void printNode(const Node* node, std::ostream& out,
-                          const std::string& prefix, bool last) {
-        if (!node) return;
-        out << prefix << (last ? "└── " : "├── ")
-            << node->value << '\n';
-        printChildren(node, out, prefix + (last ? "    " : "│   "));
-    }
+        out << prefix;
 
-    static void printChildren(const Node* node, std::ostream& out,
-                              const std::string& prefix) {
+        if (last == true) {
+            out << "└── ";
+        } else {
+            out << "├── ";
+        }
+
+        out << node->value << '\n';
+
         const Node* left = node->left.get();
         const Node* right = node->right.get();
-        if (left) printNode(left, out, prefix, !right);
-        if (right) printNode(right, out, prefix, true);
-    }
 
+        if (last == true) {
+            prefix += "    ";
+        } else {
+            prefix += "│   ";
+        }
+
+        if (left != nullptr) {
+            if (right == nullptr) {
+                printNode(left, out, prefix, true);
+            } else {
+                printNode(left, out, prefix, false);
+            }
+        }
+
+        if (right != nullptr) {
+            printNode(right, out, prefix, true);
+        }
+    }
 public:
-    static void print(const Avl_tree<T>& tree,
-                      std::ostream& out = std::cout) {
+    static void print(
+        const Avl_tree<T>& tree,
+        std::ostream& out = std::cout)
+    {
         const Node* root = tree.root.get();
-        if (!root) {
+
+        if (root == nullptr) {
             out << "(empty tree)\n";
             return;
         }
+
         out << root->value << '\n';
-        printChildren(root, out, "");
+
+        const Node* left = root->left.get();
+        const Node* right = root->right.get();
+
+        if (left != nullptr) {
+            if (right == nullptr) {
+                printNode(left, out, "", true);
+            } else {
+                printNode(left, out, "", false);
+            }
+        }
+
+        if (right != nullptr) {
+            printNode(right, out, "", true);
+        }
     }
 };
 
