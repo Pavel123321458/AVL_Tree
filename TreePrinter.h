@@ -1,11 +1,9 @@
 #pragma once
 #include <iostream>
+#include "avl_tree.hpp"
 #include <string>
 
 namespace my_labs {
-
-template <typename T>
-class Avl_tree;
 
 template <typename T>
 struct TreePrinter {

@@ -1,4 +1,6 @@
 #pragma once
+
+#include <concepts>
 #include <iostream>
 #include "UnqPtr.h"
 #include <algorithm>
@@ -11,8 +13,13 @@ template <typename T>
 struct TreePrinter;
 
 template <typename T>
-class Avl_tree {
-private:
+concept Comparable = requires(const T& a, const T& b) {
+    { a < b } -> std::convertible_to<bool>;
+    { a > b } -> std::convertible_to<bool>;
+    { a == b } -> std::convertible_to<bool>;
+};
+template <Comparable T>
+class Avl_tree {private:
     friend struct TreePrinter<T>;
 
     struct Node {

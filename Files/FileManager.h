@@ -2,6 +2,8 @@
 #include <fstream>
 #include <string>
 #include <stdexcept>
+#include <limits>
+#include <type_traits>
 #include "SparseVector.h"
 
 namespace my_labs {
@@ -74,6 +76,11 @@ struct FileManager {
 
         if (!file.is_open()) {
             throw std::runtime_error("Cannot open file");
+        }
+
+        // Сохраняем полную точность вещественных компонентов.
+        if constexpr (std::is_floating_point_v<T>) {
+            file.precision(std::numeric_limits<T>::max_digits10);
         }
 
         file << vector.getSize() << '\n';

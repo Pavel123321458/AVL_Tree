@@ -297,3 +297,122 @@ TEST(DictionaryTest, LargeData) {
 
     EXPECT_EQ(dict.GetCount(), 0);
 }
+
+using namespace my_labs;
+
+TEST(SparseVectorMath, Addition) {
+    SparseVector<int> a(5);
+    SparseVector<int> b(5);
+
+    a.set(0, 3);
+    a.set(2, 4);
+    b.set(0, 2);
+    b.set(2, -4);
+
+    auto result = a.add(b);
+
+    EXPECT_EQ(result.get(0), 5);
+    EXPECT_EQ(result.get(2), 0);
+    EXPECT_EQ(result.getNonZeroCount(), 1);
+}
+
+TEST(SparseVectorMath, Subtraction) {
+    SparseVector<int> a(5);
+    SparseVector<int> b(5);
+
+    a.set(0, 3);
+    b.set(0, 2);
+    b.set(2, 4);
+
+    auto result = a.subtract(b);
+
+    EXPECT_EQ(result.get(0), 1);
+    EXPECT_EQ(result.get(2), -4);
+}
+
+TEST(SparseVectorMath, Multiplication) {
+    SparseVector<int> a(5);
+    a.set(0, 3);
+    a.set(2, 4);
+
+    auto result = a.multiply(2);
+
+    EXPECT_EQ(result.get(0), 6);
+    EXPECT_EQ(result.get(2), 8);
+}
+
+TEST(SparseVectorMath, MultiplyByZero) {
+    SparseVector<int> a(5);
+    a.set(0, 3);
+
+    auto result = a.multiply(0);
+
+    EXPECT_EQ(result.getNonZeroCount(), 0);
+    EXPECT_EQ(result.getSize(), 5);
+}
+
+TEST(SparseVectorMath, DotProduct) {
+    SparseVector<int> a(5);
+    SparseVector<int> b(5);
+
+    a.set(0, 3);
+    a.set(2, 4);
+    b.set(0, 2);
+    b.set(2, -4);
+
+    EXPECT_DOUBLE_EQ(a.dot(b), -10.0);
+}
+
+TEST(SparseVectorMath, Norm) {
+    SparseVector<int> a(5);
+    a.set(0, 3);
+    a.set(2, 4);
+
+    EXPECT_NEAR(a.norm(), 5.0, 1e-9);
+}
+
+TEST(SparseVectorMath, Normalization) {
+    SparseVector<int> a(5);
+    a.set(0, 3);
+    a.set(2, 4);
+
+    auto result = a.normalize();
+
+    EXPECT_NEAR(result.get(0), 0.6, 1e-9);
+    EXPECT_NEAR(result.get(2), 0.8, 1e-9);
+    EXPECT_NEAR(result.norm(), 1.0, 1e-9);
+}
+
+TEST(SparseVectorMath, DoubleValues) {
+    SparseVector<double> a(5);
+    a.set(1, 2.5);
+
+    auto result = a.multiply(0.5);
+
+    EXPECT_NEAR(result.get(1), 1.25, 1e-9);
+}
+
+TEST(SparseVectorMath, DifferentDimensions) {
+    SparseVector<int> a(5);
+    SparseVector<int> b(3);
+
+    EXPECT_THROW(a.add(b), std::invalid_argument);
+    EXPECT_THROW(a.subtract(b), std::invalid_argument);
+    EXPECT_THROW(a.dot(b), std::invalid_argument);
+}
+
+TEST(SparseVectorMath, ZeroVectorNormalization) {
+    SparseVector<int> a(5);
+
+    EXPECT_THROW(a.normalize(), std::domain_error);
+}
+
+TEST(SparseVectorMath, OriginalVectorUnchanged) {
+    SparseVector<int> a(5);
+    a.set(0, 3);
+
+    auto result = a.multiply(2);
+
+    EXPECT_EQ(a.get(0), 3);
+    EXPECT_EQ(result.get(0), 6);
+}

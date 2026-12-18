@@ -4,8 +4,12 @@
 namespace my_labs {
 
 template <typename T>
-class SortedSequence {
-private:
+concept SequenceComparable = requires(const T& a, const T& b) {
+    { a < b } -> std::convertible_to<bool>;
+    { a == b } -> std::convertible_to<bool>;
+};
+template <SequenceComparable T>
+class SortedSequence {private:
     DynamicArray<T> data;
 
     int findPosition(const T& value) const {

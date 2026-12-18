@@ -13,6 +13,7 @@
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <cmath>
 #include <utility>
 
 #include "SparseVector.h"
@@ -35,13 +36,11 @@ struct BenchmarkPoint {
     double arraySearch;
 };
 
-
 // ===== Панель графика =====
 
 class GraphPanel : public wxPanel {
 private:
     DynamicArray<BenchmarkPoint> points;
-
     int order = 0;
     bool search = false;
 
@@ -60,7 +59,7 @@ private:
         }
 
         int left = 75;
-        int right = width - 35;
+        int right = width - 25;
         int top = 40;
         int bottom = height - 45;
 
@@ -80,9 +79,7 @@ private:
         }
 
         if (maxSize == 0) {
-            dc.DrawText(
-                "Run benchmark to display graph", 20, 20
-            );
+            dc.DrawText("Run benchmark to display graph", 20, 20);
             return;
         }
 
@@ -90,7 +87,7 @@ private:
 
         maxTime *= 1.1;
 
-        // Сетка
+        // Сетка и подписи осей
 
         for (int i = 0; i <= 4; i++) {
             int y = bottom - (bottom - top) * i / 4;
@@ -104,10 +101,7 @@ private:
             );
         }
 
-        // Оси
-
         dc.SetPen(wxPen(*wxBLACK));
-
         dc.DrawLine(left, top, left, bottom);
         dc.DrawLine(left, bottom, right, bottom);
 
@@ -118,14 +112,12 @@ private:
             int x = left + (right - left) * i / 4;
 
             dc.DrawText(
-                wxString::Format(
-                    "%.0f", maxSize * (i / 4.0)
-                ),
+                wxString::Format("%d", maxSize * i / 4),
                 x - 12, bottom + 5
             );
         }
 
-        // Линии AVL и массива
+        // Две линии: AVL и массив
 
         for (int type = 0; type < 2; type++) {
             wxColour color = type == 0
@@ -136,7 +128,6 @@ private:
             dc.SetBrush(wxBrush(color));
 
             bool first = true;
-
             int prevX = 0;
             int prevY = 0;
 
@@ -148,13 +139,9 @@ private:
                 double time;
 
                 if (type == 0) {
-                    time = search
-                        ? p.treeSearch
-                        : p.treeBuild;
+                    time = search ? p.treeSearch : p.treeBuild;
                 } else {
-                    time = search
-                        ? p.arraySearch
-                        : p.arrayBuild;
+                    time = search ? p.arraySearch : p.arrayBuild;
                 }
 
                 int x = left + static_cast<int>(
@@ -170,16 +157,13 @@ private:
                     dc.DrawLine(prevX, prevY, x, y);
                 }
 
-                dc.DrawCircle(x, y, 4);
+                dc.DrawCircle(x, y, 3);
 
                 prevX = x;
                 prevY = y;
-
                 first = false;
             }
         }
-
-        // Легенда
 
         dc.SetTextForeground(wxColour(40, 110, 220));
         dc.DrawText("AVL Tree", left, 10);
@@ -206,7 +190,6 @@ public:
     void setMode(int newOrder, bool newSearch) {
         order = newOrder;
         search = newSearch;
-
         Refresh();
     }
 };
@@ -217,7 +200,14 @@ public:
 class MainFrame : public wxFrame {
 private:
 
-    UnqPtr<SparseVector<int>> current;
+    UnqPtr<SparseVector<double>> current; // A
+    UnqPtr<SparseVector<double>> second;  // B
+
+    wxChoice* vectorChoice;
+    wxTextCtrl* scalarInput;
+    wxListCtrl* secondVectorList;
+    wxStaticText* secondVectorInfo;
+    wxStaticText* mathInfo;
 
     wxTextCtrl* sizeInput;
     wxTextCtrl* indexInput;
@@ -225,10 +215,8 @@ private:
     wxTextCtrl* countInput;
 
     wxListCtrl* vectorList;
-
     wxStaticText* vectorInfo;
     wxStaticText* fileInfo;
-    wxStaticText* benchmarkInfo;
 
     wxTextCtrl* benchmarkSizes;
     wxListCtrl* benchmarkList;
@@ -253,6 +241,25 @@ private:
         }
 
         return static_cast<int>(value);
+    }
+
+    double readDouble(wxTextCtrl* field) {
+        double value;
+
+        if (!field->GetValue().ToDouble(&value) ||
+            !std::isfinite(value)) {
+            throw std::invalid_argument("Invalid number");
+        }
+
+        return value;
+    }
+
+    UnqPtr<SparseVector<double>>& activeVector() {
+        return vectorChoice->GetSelection() == 1 ? second : current;
+    }
+
+    wxString activeVectorName() const {
+        return vectorChoice->GetSelection() == 1 ? "B" : "A";
     }
 
     template <typename Func>
@@ -311,76 +318,83 @@ private:
     }
 
 
-    // ===== Работа с разреженным вектором =====
+    // ===== Обновление вектора =====
 
-    void refreshVector() {
-        vectorList->DeleteAllItems();
+    void refreshVectorList(
+        const SparseVector<double>& vector,
+        wxListCtrl* list,
+        wxStaticText* info,
+        const wxString& name)
+    {
+        list->DeleteAllItems();
 
         int row = 0;
 
-        current->for_each([&](const Entry<int>& entry) {
+        vector.for_each([&](const Entry<double>& entry) {
             if (row >= 2000) return;
 
-            vectorList->InsertItem(
+            list->InsertItem(
                 row,
                 wxString::Format("%d", entry.index)
             );
 
-            vectorList->SetItem(
+            list->SetItem(
                 row, 1,
-                wxString::Format("%d", entry.value)
+                wxString::Format("%.12g", entry.value)
             );
 
             row++;
         });
 
-        wxString info = wxString::Format(
-            "Vector size: %d | Non-zero elements: %d",
-            current->getSize(),
-            current->getNonZeroCount()
+        wxString label = name + wxString::Format(
+            " | Size: %d | Non-zero: %d",
+            vector.getSize(),
+            vector.getNonZeroCount()
         );
 
-        if (current->getNonZeroCount() > 2000) {
-            info += " | Showing first 2000";
+        if (vector.getNonZeroCount() > 2000) {
+            label += " | First 2000";
         }
 
-        vectorInfo->SetLabel(info);
+        info->SetLabel(label);
+    }
+
+    void refreshVector() {
+        refreshVectorList(*current, vectorList, vectorInfo, "A");
+        refreshVectorList(*second, secondVectorList, secondVectorInfo, "B");
 
         sizeInput->SetValue(
-            wxString::Format("%d", current->getSize())
+            wxString::Format("%d", activeVector()->getSize())
         );
     }
 
     void createVector() {
         int size = readInt(sizeInput);
 
-        current = UnqPtr<SparseVector<int>>(
-            new SparseVector<int>(size)
-        );
+        activeVector().reset(new SparseVector<double>(size));
 
         refreshVector();
     }
 
     void setValue() {
         int index = readInt(indexInput);
-        int value = readInt(valueInput);
+        double value = readDouble(valueInput);
 
-        current->set(index, value);
+        activeVector()->set(index, value);
 
         refreshVector();
     }
 
     void getValue() {
         int index = readInt(indexInput);
-
-        int value = current->get(index);
+        double value = activeVector()->get(index);
 
         valueInput->SetValue(
-            wxString::Format("%d", value)
+            wxString::Format("%.17g", value)
         );
 
         wxMessageBox(
-            wxString::Format("Value: %d", value),
+            wxString::Format("Value: %.12g", value),
             "Search result",
             wxOK,
             this
@@ -390,7 +404,7 @@ private:
     void removeValue() {
         int index = readInt(indexInput);
 
-        current->set(index, 0);
+        activeVector()->set(index, 0.0);
 
         refreshVector();
     }
@@ -405,16 +419,14 @@ private:
             );
         }
 
-        UnqPtr<SparseVector<int>> generated(
-            new SparseVector<int>(size)
+        UnqPtr<SparseVector<double>> generated(
+            new SparseVector<double>(size)
         );
 
         std::mt19937 generator(std::random_device{}());
+        std::uniform_int_distribution<int> values(1, 1000);
 
-        std::uniform_int_distribution<int> values(
-            1, 1000
-        );
-
+        // Генерация уникальных случайных индексов.
         for (int i = size - count; i < size; i++) {
             std::uniform_int_distribution<int> indices(0, i);
 
@@ -427,15 +439,74 @@ private:
             generated->set(index, values(generator));
         }
 
-        current = std::move(generated);
+        activeVector() = std::move(generated);
 
         refreshVector();
+    }
+
+    // ===== Математические операции =====
+
+    void addVectors() {
+        current.reset(new SparseVector<double>(current->add(*second)));
+
+        vectorChoice->SetSelection(0);
+        refreshVector();
+        mathInfo->SetLabel("Last operation: A = A + B");
+    }
+
+    void subtractVectors() {
+        current.reset(new SparseVector<double>(current->subtract(*second)));
+
+        vectorChoice->SetSelection(0);
+        refreshVector();
+        mathInfo->SetLabel("Last operation: A = A - B");
+    }
+
+    void multiplyVector() {
+        double scalar = readDouble(scalarInput);
+        auto& vector = activeVector();
+
+        vector.reset(new SparseVector<double>(vector->multiply(scalar)));
+
+        refreshVector();
+        mathInfo->SetLabel(
+            wxString("Last operation: ") + activeVectorName() +
+            wxString::Format(" multiplied by %.12g", scalar)
+        );
+    }
+
+    void dotVectors() {
+        double result = current->dot(*second);
+
+        mathInfo->SetLabel(
+            wxString::Format("A dot B = %.12g", result)
+        );
+    }
+
+    void vectorNorm() {
+        double result = activeVector()->norm();
+
+        mathInfo->SetLabel(
+            wxString("Length of ") + activeVectorName() +
+            wxString::Format(" = %.12g", result)
+        );
+    }
+
+    void normalizeVector() {
+        auto& vector = activeVector();
+
+        vector.reset(new SparseVector<double>(vector->normalize()));
+
+        refreshVector();
+        mathInfo->SetLabel(
+            wxString("Last operation: normalized ") + activeVectorName()
+        );
     }
 
 
     // ===== Работа с файлами =====
 
-    bool loadFile(bool sparse) {
+    void loadFile(bool sparse) {
         wxFileDialog dialog(
             this,
             "Open vector",
@@ -445,24 +516,20 @@ private:
             wxFD_OPEN | wxFD_FILE_MUST_EXIST
         );
 
-        if (dialog.ShowModal() != wxID_OK) {
-            return false;
-        }
+        if (dialog.ShowModal() != wxID_OK) return;
 
-        std::string path(
-            dialog.GetPath().ToUTF8().data()
-        );
+        std::string path = std::string(dialog.GetPath().ToUTF8().data());
 
         if (sparse) {
-            current = UnqPtr<SparseVector<int>>(
-                new SparseVector<int>(
-                    FileManager<int>::loadSparse(path)
+            activeVector().reset(
+                new SparseVector<double>(
+                    FileManager<double>::loadSparse(path)
                 )
             );
         } else {
-            current = UnqPtr<SparseVector<int>>(
-                new SparseVector<int>(
-                    FileManager<int>::load(path)
+            activeVector().reset(
+                new SparseVector<double>(
+                    FileManager<double>::load(path)
                 )
             );
         }
@@ -470,10 +537,8 @@ private:
         refreshVector();
 
         fileInfo->SetLabel(
-            wxString("Loaded: ") + dialog.GetPath()
+            wxString("Loaded into ") + activeVectorName() + ": " + dialog.GetPath()
         );
-
-        return true;
     }
 
     void saveFile() {
@@ -488,22 +553,18 @@ private:
 
         if (dialog.ShowModal() != wxID_OK) return;
 
-        std::string path(
-            dialog.GetPath().ToUTF8().data()
-        );
-
-        FileManager<int>::save(
-            *current,
-            path
+        FileManager<double>::save(
+            *activeVector(),
+            std::string(dialog.GetPath().ToUTF8().data())
         );
 
         fileInfo->SetLabel(
-            wxString("Saved: ") + dialog.GetPath()
+            wxString("Saved vector ") + activeVectorName() + ": " + dialog.GetPath()
         );
     }
 
 
-    // ===== Бенчмарки =====
+    // ===== Бенчмарк =====
 
     void updateGraph() {
         graph->setMode(
@@ -511,8 +572,6 @@ private:
             operationChoice->GetSelection() == 1
         );
     }
-
-    // Бенчмарк на автоматически созданных данных
 
     void startBenchmark() {
         std::istringstream input(
@@ -532,7 +591,6 @@ private:
             }
 
             sizes.Append(size);
-
             previous = size;
         }
 
@@ -553,92 +611,8 @@ private:
 
         csvData = out.str();
 
-        benchmarkInfo->SetLabel(
-            "Source: automatically generated data"
-        );
-
         showBenchmarkResults();
     }
-
-
-    // НОВОЕ: бенчмарк на данных из файла
-
-    void startFileBenchmark(bool sparse) {
-        if (!loadFile(sparse)) {
-            return;
-        }
-
-        DynamicArray<Entry<int>> input(0);
-
-        // Получаем ненулевые элементы загруженного вектора
-
-        current->for_each([&](const Entry<int>& entry) {
-            input.Append(entry);
-        });
-
-        int size = input.GetSize();
-
-        if (size == 0) {
-            throw std::invalid_argument(
-                "No non-zero elements in file"
-            );
-        }
-
-        wxBusyCursor busy;
-
-        std::ostringstream out;
-
-        out << "Size,Order,TreeBuild,ArrayBuild,"
-            << "TreeSearch,ArraySearch\n";
-
-        // 1. Возрастающий порядок
-
-        compare(input, "Ascending", out);
-
-        // 2. Убывающий порядок
-
-        for (int i = 0; i < size / 2; i++) {
-            swapElements(input, i, size - i - 1);
-        }
-
-        compare(input, "Descending", out);
-
-        // 3. Случайный порядок
-
-        std::mt19937 generator(42);
-
-        for (int i = size - 1; i > 0; i--) {
-            std::uniform_int_distribution<int> distribution(
-                0, i
-            );
-
-            swapElements(
-                input, i, distribution(generator)
-            );
-        }
-
-        compare(input, "Random", out);
-
-        csvData = out.str();
-
-        wxString source = sparse
-            ? "Sparse file"
-            : "Dense file";
-
-        benchmarkInfo->SetLabel(
-            wxString("Source: ") + source +
-            wxString::Format(
-                " | Vector size: %d | Elements tested: %d",
-                current->getSize(),
-                size
-            )
-        );
-
-        showBenchmarkResults();
-    }
-
-
-    // ===== Отображение результатов =====
 
     void showBenchmarkResults() {
         benchmarkList->DeleteAllItems();
@@ -649,15 +623,12 @@ private:
         std::string line;
 
         // Пропускаем заголовок CSV
-
         std::getline(input, line);
 
         int row = 0;
 
         while (std::getline(input, line)) {
-            std::replace(
-                line.begin(), line.end(), ',', ' '
-            );
+            std::replace(line.begin(), line.end(), ',', ' ');
 
             std::istringstream stream(line);
 
@@ -686,13 +657,11 @@ private:
             points.Append(point);
 
             benchmarkList->InsertItem(
-                row,
-                wxString::Format("%d", point.size)
+                row, wxString::Format("%d", point.size)
             );
 
             benchmarkList->SetItem(
-                row, 1,
-                wxString::FromUTF8(order.c_str())
+                row, 1, wxString::FromUTF8(order.c_str())
             );
 
             benchmarkList->SetItem(
@@ -719,18 +688,12 @@ private:
         }
 
         graph->setData(points);
-
         updateGraph();
     }
 
-
-    // ===== Экспорт CSV =====
-
     void exportCSV() {
         if (csvData.empty()) {
-            throw std::runtime_error(
-                "Run benchmark first"
-            );
+            throw std::runtime_error("Run benchmark first");
         }
 
         wxFileDialog dialog(
@@ -744,18 +707,15 @@ private:
 
         if (dialog.ShowModal() != wxID_OK) return;
 
-        std::string path(
-            dialog.GetPath().ToUTF8().data()
+        std::ofstream file(
+            std::string(dialog.GetPath().ToUTF8().data())
         );
-
-        std::ofstream file(path);
 
         if (!file.is_open()) {
             throw std::runtime_error("Cannot open file");
         }
 
         file << csvData;
-
         file.close();
 
         if (!file) {
@@ -769,11 +729,32 @@ private:
     // ===== Вкладка Sparse Vector =====
 
     void buildVectorPanel(wxPanel* panel) {
-        wxBoxSizer* layout =
-            new wxBoxSizer(wxVERTICAL);
+        wxBoxSizer* layout = new wxBoxSizer(wxVERTICAL);
 
-        wxBoxSizer* createRow =
-            new wxBoxSizer(wxHORIZONTAL);
+        wxBoxSizer* selectRow = new wxBoxSizer(wxHORIZONTAL);
+
+        selectRow->Add(
+            new wxStaticText(panel, wxID_ANY, "Edit vector:"),
+            0, wxALL | wxALIGN_CENTER_VERTICAL, 5
+        );
+
+        vectorChoice = new wxChoice(panel, wxID_ANY);
+        vectorChoice->Append("A");
+        vectorChoice->Append("B");
+        vectorChoice->SetSelection(0);
+
+        selectRow->Add(vectorChoice, 0, wxALL, 5);
+        selectRow->Add(
+            new wxStaticText(
+                panel, wxID_ANY,
+                "Create, Set, Get, Generate and file operations use the selected vector."
+            ),
+            1, wxALL | wxALIGN_CENTER_VERTICAL, 5
+        );
+
+        layout->Add(selectRow, 0, wxEXPAND | wxALL, 5);
+
+        wxBoxSizer* createRow = new wxBoxSizer(wxHORIZONTAL);
 
         sizeInput = addField(
             panel, createRow, "Vector size:", "1000"
@@ -783,12 +764,9 @@ private:
             createVector();
         });
 
-        layout->Add(
-            createRow, 0, wxEXPAND | wxALL, 5
-        );
+        layout->Add(createRow, 0, wxEXPAND | wxALL, 5);
 
-        wxBoxSizer* editRow =
-            new wxBoxSizer(wxHORIZONTAL);
+        wxBoxSizer* editRow = new wxBoxSizer(wxHORIZONTAL);
 
         indexInput = addField(
             panel, editRow, "Index:", "0"
@@ -810,53 +788,96 @@ private:
             removeValue();
         });
 
-        layout->Add(
-            editRow, 0, wxEXPAND | wxALL, 5
-        );
+        layout->Add(editRow, 0, wxEXPAND | wxALL, 5);
 
         wxBoxSizer* generateRow =
             new wxBoxSizer(wxHORIZONTAL);
 
         countInput = addField(
-            panel,
-            generateRow,
-            "Non-zero count:",
-            "100"
+            panel, generateRow, "Non-zero count:", "100"
         );
 
         addButton(panel, generateRow, "Generate", [this]() {
             generateVector();
         });
 
-        layout->Add(
-            generateRow, 0, wxEXPAND | wxALL, 5
-        );
+        layout->Add(generateRow, 0, wxEXPAND | wxALL, 5);
+
+        // A и B отображаются одновременно.
+        wxBoxSizer* vectorsRow = new wxBoxSizer(wxHORIZONTAL);
+        wxBoxSizer* left = new wxBoxSizer(wxVERTICAL);
+        wxBoxSizer* right = new wxBoxSizer(wxVERTICAL);
+
+        vectorInfo = new wxStaticText(panel, wxID_ANY, "");
+        secondVectorInfo = new wxStaticText(panel, wxID_ANY, "");
 
         vectorList = new wxListCtrl(
-            panel,
-            wxID_ANY,
-            wxDefaultPosition,
-            wxDefaultSize,
+            panel, wxID_ANY, wxDefaultPosition, wxDefaultSize,
+            wxLC_REPORT | wxLC_SINGLE_SEL
+        );
+        secondVectorList = new wxListCtrl(
+            panel, wxID_ANY, wxDefaultPosition, wxDefaultSize,
             wxLC_REPORT | wxLC_SINGLE_SEL
         );
 
-        vectorList->InsertColumn(
-            0, "Index", wxLIST_FORMAT_LEFT, 200
-        );
+        vectorList->InsertColumn(0, "Index", wxLIST_FORMAT_LEFT, 100);
+        vectorList->InsertColumn(1, "Value", wxLIST_FORMAT_LEFT, 200);
+        secondVectorList->InsertColumn(0, "Index", wxLIST_FORMAT_LEFT, 100);
+        secondVectorList->InsertColumn(1, "Value", wxLIST_FORMAT_LEFT, 200);
 
-        vectorList->InsertColumn(
-            1, "Value", wxLIST_FORMAT_LEFT, 200
-        );
+        left->Add(vectorInfo, 0, wxALL, 5);
+        left->Add(vectorList, 1, wxEXPAND | wxALL, 5);
+        right->Add(secondVectorInfo, 0, wxALL, 5);
+        right->Add(secondVectorList, 1, wxEXPAND | wxALL, 5);
 
-        layout->Add(
-            vectorList, 1, wxEXPAND | wxALL, 10
-        );
+        vectorsRow->Add(left, 1, wxEXPAND | wxALL, 5);
+        vectorsRow->Add(right, 1, wxEXPAND | wxALL, 5);
 
-        vectorInfo = new wxStaticText(
-            panel, wxID_ANY, ""
-        );
+        layout->Add(vectorsRow, 1, wxEXPAND | wxALL, 5);
 
-        layout->Add(vectorInfo, 0, wxALL, 10);
+        // Бинарные операции: результат сложения и вычитания заменяет A.
+        wxBoxSizer* binaryRow = new wxBoxSizer(wxHORIZONTAL);
+
+        addButton(panel, binaryRow, "A = A + B", [this]() {
+            addVectors();
+        });
+        addButton(panel, binaryRow, "A = A - B", [this]() {
+            subtractVectors();
+        });
+        addButton(panel, binaryRow, "A dot B", [this]() {
+            dotVectors();
+        });
+
+        layout->Add(binaryRow, 0, wxEXPAND | wxALL, 5);
+
+        // Унарные операции применяются к выбранному вектору.
+        wxBoxSizer* unaryRow = new wxBoxSizer(wxHORIZONTAL);
+
+        scalarInput = addField(panel, unaryRow, "Scalar:", "1");
+
+        addButton(panel, unaryRow, "Multiply selected", [this]() {
+            multiplyVector();
+        });
+        addButton(panel, unaryRow, "Length", [this]() {
+            vectorNorm();
+        });
+        addButton(panel, unaryRow, "Normalize selected", [this]() {
+            normalizeVector();
+        });
+
+        layout->Add(unaryRow, 0, wxEXPAND | wxALL, 5);
+
+        mathInfo = new wxStaticText(
+            panel, wxID_ANY, "No mathematical operation performed"
+        );
+        layout->Add(mathInfo, 0, wxALL, 10);
+
+        vectorChoice->Bind(
+            wxEVT_CHOICE,
+            [this](wxCommandEvent&) {
+                refreshVector();
+            }
+        );
 
         panel->SetSizer(layout);
     }
@@ -865,44 +886,33 @@ private:
     // ===== Вкладка File Manager =====
 
     void buildFilePanel(wxPanel* panel) {
-        wxBoxSizer* layout =
-            new wxBoxSizer(wxVERTICAL);
+        wxBoxSizer* layout = new wxBoxSizer(wxVERTICAL);
 
         layout->Add(
             new wxStaticText(
                 panel,
                 wxID_ANY,
                 "Dense format: size followed by all values.\n"
-                "Sparse format: size followed by index-value pairs."
+                "Sparse format: size followed by index-value pairs.\n"
+                "Load and save use vector A or B selected on the Sparse Vector tab."
             ),
             0, wxALL, 15
         );
 
-        addButton(
-            panel, layout,
-            "Load Dense Vector", [this]() {
-                loadFile(false);
-            }
-        );
+        addButton(panel, layout, "Load Dense Vector", [this]() {
+            loadFile(false);
+        });
 
-        addButton(
-            panel, layout,
-            "Load Sparse Vector", [this]() {
-                loadFile(true);
-            }
-        );
+        addButton(panel, layout, "Load Sparse Vector", [this]() {
+            loadFile(true);
+        });
 
-        addButton(
-            panel, layout,
-            "Save Sparse Vector", [this]() {
-                saveFile();
-            }
-        );
+        addButton(panel, layout, "Save Sparse Vector", [this]() {
+            saveFile();
+        });
 
         fileInfo = new wxStaticText(
-            panel,
-            wxID_ANY,
-            "No file selected"
+            panel, wxID_ANY, "No file selected"
         );
 
         layout->Add(fileInfo, 0, wxALL, 15);
@@ -914,8 +924,7 @@ private:
     // ===== Вкладка Benchmark =====
 
     void buildBenchmarkPanel(wxPanel* panel) {
-        wxBoxSizer* layout =
-            new wxBoxSizer(wxVERTICAL);
+        wxBoxSizer* layout = new wxBoxSizer(wxVERTICAL);
 
         wxBoxSizer* controls =
             new wxBoxSizer(wxHORIZONTAL);
@@ -935,50 +944,7 @@ private:
             exportCSV();
         });
 
-        layout->Add(
-            controls, 0, wxEXPAND | wxALL, 5
-        );
-
-
-        // НОВОЕ: кнопки бенчмарка по файлам
-
-        wxBoxSizer* fileControls =
-            new wxBoxSizer(wxHORIZONTAL);
-
-        addButton(
-            panel,
-            fileControls,
-            "Load Dense & Run",
-            [this]() {
-                startFileBenchmark(false);
-            }
-        );
-
-        addButton(
-            panel,
-            fileControls,
-            "Load Sparse & Run",
-            [this]() {
-                startFileBenchmark(true);
-            }
-        );
-
-        layout->Add(
-            fileControls, 0, wxEXPAND | wxALL, 5
-        );
-
-        benchmarkInfo = new wxStaticText(
-            panel,
-            wxID_ANY,
-            "No benchmark results"
-        );
-
-        layout->Add(
-            benchmarkInfo, 0, wxEXPAND | wxALL, 10
-        );
-
-
-        // Таблица результатов
+        layout->Add(controls, 0, wxEXPAND | wxALL, 5);
 
         benchmarkList = new wxListCtrl(
             panel,
@@ -1003,48 +969,30 @@ private:
             benchmarkList, 1, wxEXPAND | wxALL, 10
         );
 
-
-        // Настройки графика
-
         wxBoxSizer* graphControls =
             new wxBoxSizer(wxHORIZONTAL);
 
-        orderChoice = new wxChoice(
-            panel, wxID_ANY
-        );
+        orderChoice = new wxChoice(panel, wxID_ANY);
 
         orderChoice->Append("Ascending");
         orderChoice->Append("Descending");
         orderChoice->Append("Random");
-
         orderChoice->SetSelection(0);
 
-        operationChoice = new wxChoice(
-            panel, wxID_ANY
-        );
+        operationChoice = new wxChoice(panel, wxID_ANY);
 
         operationChoice->Append("Build");
         operationChoice->Append("Search");
-
         operationChoice->SetSelection(0);
 
-        graphControls->Add(
-            orderChoice, 0, wxALL, 5
-        );
+        graphControls->Add(orderChoice, 0, wxALL, 5);
+        graphControls->Add(operationChoice, 0, wxALL, 5);
 
-        graphControls->Add(
-            operationChoice, 0, wxALL, 5
-        );
-
-        layout->Add(
-            graphControls, 0, wxALL, 5
-        );
+        layout->Add(graphControls, 0, wxALL, 5);
 
         graph = new GraphPanel(panel);
 
-        layout->Add(
-            graph, 1, wxEXPAND | wxALL, 10
-        );
+        layout->Add(graph, 1, wxEXPAND | wxALL, 10);
 
         orderChoice->Bind(
             wxEVT_CHOICE,
@@ -1074,43 +1022,29 @@ public:
             wxDefaultPosition,
             wxSize(1000, 800)
         ),
-        current(new SparseVector<int>(1000))
+        current(new SparseVector<double>(1000)),
+        second(new SparseVector<double>(1000))
     {
         wxNotebook* notebook =
             new wxNotebook(this, wxID_ANY);
 
-        wxPanel* vectorPanel =
-            new wxPanel(notebook);
-
-        wxPanel* filePanel =
-            new wxPanel(notebook);
-
-        wxPanel* benchmarkPanel =
-            new wxPanel(notebook);
+        wxPanel* vectorPanel = new wxPanel(notebook);
+        wxPanel* filePanel = new wxPanel(notebook);
+        wxPanel* benchmarkPanel = new wxPanel(notebook);
 
         buildVectorPanel(vectorPanel);
         buildFilePanel(filePanel);
         buildBenchmarkPanel(benchmarkPanel);
 
-        notebook->AddPage(
-            vectorPanel, "Sparse Vector"
-        );
+        notebook->AddPage(vectorPanel, "Sparse Vector");
+        notebook->AddPage(filePanel, "File Manager");
+        notebook->AddPage(benchmarkPanel, "Benchmark");
 
-        notebook->AddPage(
-            filePanel, "File Manager"
-        );
-
-        notebook->AddPage(
-            benchmarkPanel, "Benchmark"
-        );
-
-        wxBoxSizer* layout =
-            new wxBoxSizer(wxVERTICAL);
+        wxBoxSizer* layout = new wxBoxSizer(wxVERTICAL);
 
         layout->Add(notebook, 1, wxEXPAND);
 
         SetSizer(layout);
-
         SetMinSize(wxSize(800, 600));
 
         refreshVector();

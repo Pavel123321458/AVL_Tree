@@ -1,7 +1,8 @@
 
 #pragma once
+#include <cmath>
 
-#include "IDictionary.h"
+#include "Idictionary.h"
 #include "avl_tree.hpp"
 
 #include <stdexcept>
@@ -28,7 +29,7 @@ struct DictionaryEntry {
 };
 
 
-template <typename TKey, typename TValue>
+template <Comparable TKey, typename TValue>
 class AVLDictionary : public IDictionary<TKey, TValue> {
 private:
     Avl_tree<DictionaryEntry<TKey, TValue>> tree;
